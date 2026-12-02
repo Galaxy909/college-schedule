@@ -162,10 +162,10 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v12) + автообновление при возврате и смене недели
+// PWA Service Worker (v13) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=12").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=13").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
@@ -904,7 +904,7 @@ function renderDaySchedule() {
 
   const dayBells = getBellsForDay(currentDay ? currentDay.day_info : null);
 
-  pairNumbers.forEach((num) => {
+  pairNumbers.forEach((num, cardIdx) => {
     const pairLessons = pairsMap.get(num);
     const bell = dayBells.find((b) => b.num === num);
     const timeStr = bell ? bell.timeStr : `Пара ${num}`;
@@ -1019,6 +1019,8 @@ function renderDaySchedule() {
       }
     }
 
+    card.classList.add("lesson-animate");
+    card.style.animationDelay = `${cardIdx * 45}ms`;
     list.appendChild(card);
   });
 

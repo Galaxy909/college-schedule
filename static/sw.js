@@ -5,15 +5,15 @@
  * чтобы расписание никогда не залипало на старой неделе!
  */
 
-const CACHE_NAME = "schedule-v12";
+const CACHE_NAME = "schedule-v13";
 const STATIC_ASSETS = [
   "/",
   "/static/index.html",
-  "/static/style.css?v=12",
-  "/static/app.js?v=12",
-  "/static/manifest.json?v=12",
-  "/static/icon-192.png",
-  "/static/icon-512.png",
+  "/static/style.css?v=13",
+  "/static/app.js?v=13",
+  "/static/manifest.json?v=13",
+  "/static/icon-192.png?v=13",
+  "/static/icon-512.png?v=13",
 ];
 
 // Установка: кэшируем актуальную статику

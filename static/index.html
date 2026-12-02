@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#05060f" />
+  <meta name="theme-color" content="#0a0a0a" />
   <title>Расписание</title>
+  <link rel="icon" type="image/png" href="icon-192.png?v=13" />
   
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -23,12 +24,63 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- PWA Manifest & Icons -->
-  <link rel="manifest" href="manifest.json?v=12" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="manifest" href="manifest.json?v=13" />
+  <link rel="apple-touch-icon" href="icon-192.png?v=13" />
   
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body class="selection:bg-sky-500 selection:text-white">
+
+  <!-- Nothing OS Dot-Matrix заставка при запуске (0.75 сек) -->
+  <div id="launch-splash" aria-hidden="true">
+    <svg id="splash-svg" viewBox="0 0 120 120" class="w-24 h-24"></svg>
+    <div class="splash-label">
+      <span class="w-1.5 h-1.5 rounded-full bg-[#ff2a2a]"></span>
+      <span>SCHEDULE</span>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const svg = document.getElementById("splash-svg");
+      if (!svg) return;
+      const ns = "http://www.w3.org/2000/svg";
+      const cx = 60, cy = 60, r = 42;
+      for (let i = 0; i < 24; i++) {
+        const ang = (i * 15 - 90) * Math.PI / 180;
+        const c = document.createElementNS(ns, "circle");
+        c.setAttribute("cx", (cx + r * Math.cos(ang)).toFixed(2));
+        c.setAttribute("cy", (cy + r * Math.sin(ang)).toFixed(2));
+        c.setAttribute("r", "3.6");
+        c.setAttribute("fill", "#f8f8fa");
+        c.setAttribute("class", "splash-dot");
+        c.style.animationDelay = (i * 16) + "ms";
+        svg.appendChild(c);
+      }
+      const handDots = [
+        { dist: 0, r: 4.1, fill: "#f8f8fa", delay: "260ms" },
+        { dist: r * 0.36, r: 3.6, fill: "#f8f8fa", delay: "340ms" },
+        { dist: r * 0.72, r: 4.3, fill: "#ff2a2a", delay: "420ms" }
+      ];
+      const hAng = -45 * Math.PI / 180;
+      handDots.forEach((d) => {
+        const c = document.createElementNS(ns, "circle");
+        c.setAttribute("cx", (cx + d.dist * Math.cos(hAng)).toFixed(2));
+        c.setAttribute("cy", (cy + d.dist * Math.sin(hAng)).toFixed(2));
+        c.setAttribute("r", d.r);
+        c.setAttribute("fill", d.fill);
+        c.setAttribute("class", "splash-hand-dot");
+        c.style.animationDelay = d.delay;
+        svg.appendChild(c);
+      });
+      setTimeout(() => {
+        const splash = document.getElementById("launch-splash");
+        if (splash) {
+          splash.classList.add("splash-hide");
+          setTimeout(() => splash.remove(), 380);
+        }
+      }, 760);
+    })();
+  </script>
 
   <div class="max-w-xl mx-auto px-4 py-3 space-y-3.5 pb-20 relative z-10">
 
@@ -259,6 +311,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

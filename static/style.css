@@ -264,3 +264,110 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ═══════════════════════════════════════
+   6. NOTHING OS ЗАСТАВКА И АНИМАЦИИ ЗАПУСКА
+═══════════════════════════════════════ */
+#launch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background-color: #08080a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: auto;
+}
+
+#launch-splash.splash-hide {
+  opacity: 0;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+
+.splash-dot {
+  opacity: 0.12;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nothingDotPulse 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.splash-hand-dot {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nothingHandPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.splash-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: rgba(255, 255, 255, 0.65);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  animation: splashTextIn 0.35s ease 0.2s forwards;
+}
+
+@keyframes nothingDotPulse {
+  0% {
+    opacity: 0.1;
+    transform: scale(0.6);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+  100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+}
+
+@keyframes nothingHandPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes splashTextIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Каскадное появление карточек пар */
+.lesson-animate {
+  animation: cardReveal 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.apple-card:active {
+  transform: scale(0.985);
+}
