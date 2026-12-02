@@ -16,6 +16,8 @@ const state = {
   selectedDayIndex: 0,
   notificationsEnabled: localStorage.getItem("my_schedule_notif_enabled") === "true",
   notifLeadMinutes: parseInt(localStorage.getItem("my_schedule_notif_lead") || "5", 10),
+  lastSyncAt: 0,
+  isSyncing: false,
 };
 
 // ⚡ Мгновенная инициализация последнего сохраненного расписания из памяти устройства (0.01 сек!)
@@ -160,11 +162,37 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v10)
+// PWA Service Worker (v11) + автообновление при возврате в приложение
+let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=10").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=11").then((reg) => {
+    swRegistration = reg;
     reg.update();
   }).catch(console.error);
+}
+
+// Автоматическое обновление при возврате на сайт / в PWA-приложение или появлении сети
+function autoSyncOnResume(reason) {
+  // Обновляем живой таймер сразу (вдруг сменилась пара или наступил новый день)
+  updateLiveStatusBar();
+
+  // В фоне проверяем, не вышла ли новая версия самого приложения
+  if (swRegistration) {
+    swRegistration.update().catch(() => {});
+  }
+
+  // Не спамим сервер, если обновление уже идёт или прошло меньше 60 секунд
+  const elapsed = Date.now() - state.lastSyncAt;
+  if (state.isSyncing) return;
+  if (reason !== "online" && elapsed < 60 * 1000) return;
+
+  if (state.currentMode === "teacher" && state.selectedTeacherId) {
+    selectTeacher(state.selectedTeacherId, false);
+  } else if (state.selectedGroupId) {
+    selectGroup(state.selectedGroupId, false);
+  } else {
+    loadData(false);
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -179,6 +207,25 @@ document.addEventListener("DOMContentLoaded", () => {
   // Фоновая синхронизация с сервером
   loadData();
   startLiveTimer();
+
+  // Автообновление, когда возвращаешься в свернутое приложение или вкладку
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      autoSyncOnResume("visible");
+    }
+  });
+
+  // Автообновление при возврате из bfcache (Safari/iOS PWA)
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      autoSyncOnResume("pageshow");
+    }
+  });
+
+  // Автообновление, как только телефон поймал сеть
+  window.addEventListener("online", () => {
+    autoSyncOnResume("online");
+  });
 
   // Закрывать дропдаун при клике вне его
   document.addEventListener("click", (e) => {
@@ -613,6 +660,7 @@ async function selectGroup(groupId, force = false) {
   }
 
   if (subEl) subEl.textContent = force ? "Загружаем свежее..." : "Обновление...";
+  state.isSyncing = true;
   setRefreshSpinning(true);
 
   // Спиннер крутим ТОЛЬКО если у нас вообще нет кэша для этой группы
@@ -627,6 +675,7 @@ async function selectGroup(groupId, force = false) {
 
     const freshSchedule = await res.json();
     state.currentSchedule = freshSchedule;
+    state.lastSyncAt = Date.now();
     localStorage.setItem(cacheKey, JSON.stringify(freshSchedule));
 
     detectInitialDay();
@@ -644,6 +693,7 @@ async function selectGroup(groupId, force = false) {
         `<div class="p-6 text-center text-xs text-red-500 font-medium">Сервер просыпается... Нажми 🔄 через пару секунд</div>`;
     }
   } finally {
+    state.isSyncing = false;
     showLoader(false);
     setRefreshSpinning(false);
   }
@@ -681,6 +731,7 @@ async function selectTeacher(teacherId, force = false) {
   }
 
   if (subEl) subEl.textContent = force ? "Загружаем свежее..." : "Обновление...";
+  state.isSyncing = true;
   setRefreshSpinning(true);
 
   // Спиннер крутим ТОЛЬКО если у нас вообще нет кэша
@@ -695,6 +746,7 @@ async function selectTeacher(teacherId, force = false) {
 
     const freshSchedule = await res.json();
     state.currentSchedule = freshSchedule;
+    state.lastSyncAt = Date.now();
     localStorage.setItem(cacheKey, JSON.stringify(freshSchedule));
 
     detectInitialDay();
@@ -712,6 +764,7 @@ async function selectTeacher(teacherId, force = false) {
         `<div class="p-6 text-center text-xs text-red-500 font-medium">Сервер просыпается... Нажми 🔄 через пару секунд</div>`;
     }
   } finally {
+    state.isSyncing = false;
     showLoader(false);
     setRefreshSpinning(false);
   }
