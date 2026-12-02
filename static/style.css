@@ -29,7 +29,7 @@
   --modal-bg: #1c1c1e;
   --modal-border: rgba(255, 255, 255, 0.12);
 
-  /* Палитра системных цветов предметов */
+  /* Палитра Apple System Colors */
   --accent-blue: #0a84ff;
   --accent-green: #30d158;
   --accent-orange: #ff9f0a;
@@ -38,88 +38,6 @@
   --accent-teal: #64d2ff;
   --accent-red: #ff453a;
   --accent-gray: #8e8e93;
-
-  /* Акцент по умолчанию: Nothing OS Red */
-  --accent: #ff2a2a;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(255, 42, 42, 0.12);
-  --accent-border: rgba(255, 42, 42, 0.28);
-}
-
-/* ── 4 чистых акцента (Nothing OS / Material You, без градиентов и свечений) ── */
-[data-accent="nothing"] {
-  --accent: #ff2a2a;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(255, 42, 42, 0.12);
-  --accent-border: rgba(255, 42, 42, 0.28);
-}
-
-[data-accent="mint"] {
-  --accent: #34d399;
-  --accent-fg: #052e1c;
-  --accent-soft: rgba(52, 211, 153, 0.13);
-  --accent-border: rgba(52, 211, 153, 0.28);
-}
-
-[data-accent="blue"] {
-  --accent: #0a84ff;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(10, 132, 255, 0.12);
-  --accent-border: rgba(10, 132, 255, 0.28);
-}
-
-[data-accent="lime"] {
-  --accent: #c8ff00;
-  --accent-fg: #0a0a0a;
-  --accent-soft: rgba(200, 255, 0, 0.14);
-  --accent-border: rgba(200, 255, 0, 0.32);
-}
-
-[data-theme="light"][data-accent="nothing"] {
-  --accent: #d91c1c;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(217, 28, 28, 0.08);
-  --accent-border: rgba(217, 28, 28, 0.22);
-}
-
-[data-theme="light"][data-accent="mint"] {
-  --accent: #059669;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(5, 150, 105, 0.09);
-  --accent-border: rgba(5, 150, 105, 0.24);
-}
-
-[data-theme="light"][data-accent="blue"] {
-  --accent: #007aff;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(0, 122, 255, 0.09);
-  --accent-border: rgba(0, 122, 255, 0.24);
-}
-
-[data-theme="light"][data-accent="lime"] {
-  --accent: #4d7c0f;
-  --accent-fg: #ffffff;
-  --accent-soft: rgba(77, 124, 15, 0.1);
-  --accent-border: rgba(77, 124, 15, 0.25);
-}
-
-.accent-btn {
-  background-color: var(--accent) !important;
-  color: var(--accent-fg) !important;
-}
-
-.accent-text {
-  color: var(--accent) !important;
-}
-
-.accent-bg {
-  background-color: var(--accent) !important;
-}
-
-.accent-pill-soft {
-  background-color: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent-border);
 }
 
 [data-theme="light"] {
@@ -253,19 +171,32 @@ body {
   border-color: var(--card-hover-border);
 }
 
+.day-pill:active {
+  transform: scale(0.91);
+}
+
 .day-pill.active {
-  background-color: var(--accent) !important;
+  background-color: var(--accent-blue) !important;
   border-color: transparent !important;
-  color: var(--accent-fg) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(10, 132, 255, 0.35);
+  animation: dayPillPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes dayPillPop {
+  0% {
+    transform: scale(0.92);
+  }
+  65% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .day-pill.active span {
-  color: var(--accent-fg) !important;
-}
-
-.day-pill.active .day-dot {
-  background-color: var(--accent-fg) !important;
-  opacity: 0.85;
+  color: #ffffff !important;
 }
 
 /* ═══════════════════════════════════════
@@ -293,14 +224,15 @@ body {
 }
 
 .chip-btn.active {
-  background-color: var(--accent) !important;
+  background-color: var(--accent-blue) !important;
   border-color: transparent !important;
-  color: var(--accent-fg) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.3);
 }
 
 .chip-btn.active span,
 .chip-btn.active i {
-  color: var(--accent-fg) !important;
+  color: #ffffff !important;
 }
 
 .star-btn {
@@ -337,8 +269,8 @@ body {
 }
 
 .lead-btn.active {
-  background-color: var(--accent) !important;
-  color: var(--accent-fg) !important;
+  background-color: var(--accent-blue) !important;
+  color: #ffffff !important;
   border-color: transparent !important;
 }
 
@@ -437,9 +369,17 @@ body {
   }
 }
 
-/* Каскадное появление карточек пар */
+/* Каскадное появление карточек пар (при первом открытии и при переключении дней) */
 .lesson-animate {
   animation: cardReveal 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lesson-enter-next {
+  animation: cardSlideFromRight 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lesson-enter-prev {
+  animation: cardSlideFromLeft 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes cardReveal {
@@ -453,59 +393,28 @@ body {
   }
 }
 
+@keyframes cardSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes cardSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
 .apple-card:active {
   transform: scale(0.985);
-}
-
-/* ═══════════════════════════════════════
-   7. СВАЙПЫ МЕЖДУ ДНЯМИ И ПАНЕЛЬ АКЦЕНТОВ
-═══════════════════════════════════════ */
-.swipe-from-right {
-  animation: swipeFromRight 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.swipe-from-left {
-  animation: swipeFromLeft 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes swipeFromRight {
-  from {
-    opacity: 0;
-    transform: translateX(26px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes swipeFromLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-26px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.accent-swatch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--card-border);
-  background: var(--card-bg);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
-.accent-swatch.active {
-  border-color: var(--accent);
-  color: var(--text-primary);
-  background: var(--accent-soft);
 }
