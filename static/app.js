@@ -162,10 +162,10 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v13) + автообновление при возврате и смене недели
+// PWA Service Worker (v14) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=13").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=14").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
@@ -235,8 +235,10 @@ function startBackgroundWeekWatcher() {
 
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
+  initAccent();
   initModeUI();
   initNotificationsUI();
+  initSwipeNavigation();
 
   // ⚡ МГНОВЕННЫЙ ЗАПУСК ИЗ ПАМЯТИ (0.01 сек!)
   // Пользователь сразу видит расписание без ожидания сервера Render
@@ -860,23 +862,30 @@ function renderDaysRibbon() {
     pill.innerHTML = `
       <span class="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">${weekday}</span>
       <span class="font-display text-base font-bold text-slate-900 dark:text-white">${dayNumber}</span>
-      <span class="w-1.5 h-1.5 rounded-full ${day.lessons.length > 0 ? (isActive ? "bg-cyan-300" : "bg-sky-500 dark:bg-cyan-400/80") : "bg-transparent"} mt-0.5"></span>
+      <span class="day-dot w-1.5 h-1.5 rounded-full ${day.lessons.length > 0 ? "accent-bg" : "bg-transparent"} mt-0.5"></span>
     `;
 
     pill.onclick = () => {
+      if (idx === state.selectedDayIndex) return;
+      const dir = idx > state.selectedDayIndex ? "next" : "prev";
       state.selectedDayIndex = idx;
       renderDaysRibbon();
-      renderDaySchedule();
+      renderDaySchedule(dir);
     };
 
     ribbon.appendChild(pill);
+    if (isActive) {
+      requestAnimationFrame(() => {
+        pill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      });
+    }
   });
 }
 
 // ─────────────────────────────────────────────
-// 7. Карточки пар (Liquid Glass с высокой контрастностью)
+// 7. Карточки пар (Чистый контраст + свайп-анимации)
 // ─────────────────────────────────────────────
-function renderDaySchedule() {
+function renderDaySchedule(swipeDir = null) {
   updateLiveStatusBar();
 
   const container = document.getElementById("day-schedule-content");
@@ -900,7 +909,8 @@ function renderDaySchedule() {
 
   const pairNumbers = Array.from(pairsMap.keys()).sort((a, b) => a - b);
   const list = document.createElement("div");
-  list.className = "space-y-3.5";
+  const swipeAnimClass = swipeDir === "next" ? "swipe-from-right" : (swipeDir === "prev" ? "swipe-from-left" : "");
+  list.className = `space-y-3.5 ${swipeAnimClass}`;
 
   const dayBells = getBellsForDay(currentDay ? currentDay.day_info : null);
 
@@ -1171,14 +1181,14 @@ function updateLiveStatusBar() {
 
         <div class="flex flex-col items-center justify-center px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/15 flex-shrink-0">
           <span class="text-[9px] text-slate-500 dark:text-slate-400 uppercase tracking-widest font-semibold">Кабинет</span>
-          <span class="font-mono-val text-base font-bold text-sky-600 dark:text-sky-400">${roomTitle}</span>
+          <span class="font-mono-val text-base font-bold accent-text">${roomTitle}</span>
         </div>
       </div>
 
-      <!-- Прогресс-бар Apple -->
+      <!-- Прогресс-бар пары -->
       <div class="space-y-1.5 pt-1">
         <div class="w-full h-2 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
-          <div class="h-full bg-sky-500 dark:bg-sky-400 rounded-full transition-all duration-1000" style="width: ${progressPercent.toFixed(1)}%;"></div>
+          <div class="h-full accent-bg rounded-full transition-all duration-1000" style="width: ${progressPercent.toFixed(1)}%;"></div>
         </div>
         <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono-val">
           <span>${activeBell.startStr}</span>
@@ -1286,7 +1296,7 @@ function renderBellSettingsInputs() {
     const btn = document.getElementById(`bell-tab-${tab}`);
     if (btn) {
       if (tab === currentBellModalTab) {
-        btn.className = "flex-1 py-1.5 rounded-xl font-bold text-white bg-sky-500 shadow-sm transition-all text-center";
+        btn.className = "flex-1 py-1.5 rounded-xl font-bold accent-btn transition-all text-center";
       } else {
         btn.className = "flex-1 py-1.5 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all text-center";
       }
@@ -1652,4 +1662,100 @@ function checkPairNotificationAlerts(todayData) {
       }
     }
   }
+}
+
+// ─────────────────────────────────────────────
+// 12. Акцент интерфейса (Nothing OS / Material You)
+// ─────────────────────────────────────────────
+const ACCENTS = ["nothing", "mint", "blue", "lime"];
+
+function initAccent() {
+  const saved = localStorage.getItem("my_schedule_accent") || "nothing";
+  const valid = ACCENTS.includes(saved) ? saved : "nothing";
+  applyAccentUI(valid);
+}
+
+function setAccent(accentName) {
+  if (!ACCENTS.includes(accentName)) return;
+  localStorage.setItem("my_schedule_accent", accentName);
+  applyAccentUI(accentName);
+  // Закрываем панель сразу после выбора
+  document.getElementById("accent-picker-panel")?.classList.add("hidden");
+  if ("vibrate" in navigator) {
+    try { navigator.vibrate(10); } catch (_) {}
+  }
+}
+
+function applyAccentUI(accentName) {
+  document.documentElement.setAttribute("data-accent", accentName);
+  ACCENTS.forEach((name) => {
+    const el = document.getElementById(`accent-opt-${name}`);
+    if (el) el.classList.toggle("active", name === accentName);
+  });
+}
+
+function toggleAccentMenu() {
+  const panel = document.getElementById("accent-picker-panel");
+  if (!panel) return;
+  panel.classList.toggle("hidden");
+}
+
+// ─────────────────────────────────────────────
+// 13. Свайпы пальцем между днями недели (влево / вправо)
+// ─────────────────────────────────────────────
+function navigateDayBy(delta) {
+  if (!state.currentSchedule || !state.currentSchedule.days || state.currentSchedule.days.length === 0) {
+    return;
+  }
+  const nextIdx = state.selectedDayIndex + delta;
+  if (nextIdx < 0 || nextIdx >= state.currentSchedule.days.length) {
+    return;
+  }
+
+  state.selectedDayIndex = nextIdx;
+  renderDaysRibbon();
+  renderDaySchedule(delta > 0 ? "next" : "prev");
+
+  if ("vibrate" in navigator) {
+    try { navigator.vibrate(10); } catch (_) {}
+  }
+}
+
+function initSwipeNavigation() {
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let ignoreSwipe = false;
+
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) {
+      ignoreSwipe = true;
+      return;
+    }
+    // Игнорируем свайп, если палец на горизонтальной ленте дней, чипах или открытой модалке
+    const target = e.target;
+    const insideHorizontalScroll = target.closest("#days-ribbon, #pinned-chips-list, #selector-dropdown-menu, #bell-modal, #notif-modal");
+    if (insideHorizontalScroll) {
+      ignoreSwipe = true;
+      return;
+    }
+    ignoreSwipe = false;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+
+  document.addEventListener("touchend", (e) => {
+    if (ignoreSwipe || !e.changedTouches || e.changedTouches.length === 0) return;
+
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+
+    // Срабатывает только при чётком горизонтальном свайпе (> 55px и горизонталь сильнее вертикали)
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) {
+        navigateDayBy(1);  // Свайп влево -> следующий день
+      } else {
+        navigateDayBy(-1); // Свайп вправо -> предыдущий день
+      }
+    }
+  }, { passive: true });
 }
