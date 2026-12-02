@@ -72,6 +72,11 @@
   --accent-gray: #8e8e93;
 }
 
+html, body {
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+}
+
 body {
   font-family: var(--font-main);
   background-color: var(--bg-page);
@@ -172,27 +177,14 @@ body {
 }
 
 .day-pill:active {
-  transform: scale(0.91);
+  transform: scale(0.95);
 }
 
 .day-pill.active {
   background-color: var(--accent-blue) !important;
   border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: 0 3px 10px rgba(10, 132, 255, 0.35);
-  animation: dayPillPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@keyframes dayPillPop {
-  0% {
-    transform: scale(0.92);
-  }
-  65% {
-    transform: scale(1.06);
-  }
-  100% {
-    transform: scale(1);
-  }
+  box-shadow: 0 3px 10px rgba(10, 132, 255, 0.3);
 }
 
 .day-pill.active span {
@@ -369,49 +361,57 @@ body {
   }
 }
 
-/* Каскадное появление карточек пар (при первом открытии и при переключении дней) */
+/* Плавное появление карточек без рывков и схлопывания высоты */
+#day-schedule-content {
+  overflow-x: hidden;
+  min-height: 360px;
+}
+
 .lesson-animate {
-  animation: cardReveal 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cardReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 .lesson-enter-next {
-  animation: cardSlideFromRight 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cardSlideFromRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 .lesson-enter-prev {
-  animation: cardSlideFromLeft 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cardSlideFromLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 @keyframes cardReveal {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 @keyframes cardSlideFromRight {
   from {
     opacity: 0;
-    transform: translateX(28px) scale(0.98);
+    transform: translateX(16px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
 }
 
 @keyframes cardSlideFromLeft {
   from {
     opacity: 0;
-    transform: translateX(-28px) scale(0.98);
+    transform: translateX(-16px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
 }
 

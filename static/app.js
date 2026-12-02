@@ -162,10 +162,10 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v15) + автообновление при возврате и смене недели
+// PWA Service Worker (v16) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=15").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=16").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
@@ -246,6 +246,7 @@ document.addEventListener("DOMContentLoaded", () => {
   loadData(isScheduleWeekOutdated(state.currentSchedule));
   startLiveTimer();
   startBackgroundWeekWatcher();
+  initBackGestureGuard();
 
   // Автообновление, когда возвращаешься в свернутое приложение или вкладку
   document.addEventListener("visibilitychange", () => {
@@ -840,8 +841,25 @@ function detectInitialDay() {
 }
 
 // ─────────────────────────────────────────────
-// 6. Календарная лента дней недели (visionOS)
+// 6. Календарная лента дней недели (без перерисовки DOM при клике!)
 // ─────────────────────────────────────────────
+function updateActiveDayPill() {
+  const ribbon = document.getElementById("days-ribbon");
+  if (!ribbon) return;
+  const pills = ribbon.querySelectorAll(".day-pill");
+  pills.forEach((pill, idx) => {
+    const isActive = idx === state.selectedDayIndex;
+    pill.classList.toggle("active", isActive);
+    const dot = pill.querySelector(".day-dot");
+    if (dot && dot.dataset.hasLessons === "1") {
+      dot.className = `day-dot w-1.5 h-1.5 rounded-full ${isActive ? "bg-cyan-300" : "bg-sky-500 dark:bg-cyan-400/80"} mt-0.5`;
+    }
+    if (isActive) {
+      pill.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    }
+  });
+}
+
 function renderDaysRibbon() {
   const ribbon = document.getElementById("days-ribbon");
   ribbon.innerHTML = "";
@@ -853,6 +871,7 @@ function renderDaysRibbon() {
     const datePart = parts[0] || "";
     const weekday = parts[1] || "";
     const dayNumber = datePart.split(".")[0] || "";
+    const hasLessons = day.lessons.length > 0;
 
     const pill = document.createElement("button");
     const isActive = idx === state.selectedDayIndex;
@@ -860,23 +879,18 @@ function renderDaysRibbon() {
     pill.innerHTML = `
       <span class="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">${weekday}</span>
       <span class="font-display text-base font-bold text-slate-900 dark:text-white">${dayNumber}</span>
-      <span class="w-1.5 h-1.5 rounded-full ${day.lessons.length > 0 ? (isActive ? "bg-cyan-300" : "bg-sky-500 dark:bg-cyan-400/80") : "bg-transparent"} mt-0.5"></span>
+      <span class="day-dot w-1.5 h-1.5 rounded-full ${hasLessons ? (isActive ? "bg-cyan-300" : "bg-sky-500 dark:bg-cyan-400/80") : "bg-transparent"} mt-0.5" data-has-lessons="${hasLessons ? "1" : "0"}"></span>
     `;
 
     pill.onclick = () => {
       if (idx === state.selectedDayIndex) return;
       const direction = idx > state.selectedDayIndex ? "next" : "prev";
       state.selectedDayIndex = idx;
-      renderDaysRibbon();
+      updateActiveDayPill();
       renderDaySchedule(direction);
     };
 
     ribbon.appendChild(pill);
-    if (isActive) {
-      requestAnimationFrame(() => {
-        pill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-      });
-    }
   });
 }
 
@@ -1030,7 +1044,7 @@ function renderDaySchedule(direction = null) {
       ? "lesson-enter-next"
       : (direction === "prev" ? "lesson-enter-prev" : "lesson-animate");
     card.classList.add(animClass);
-    card.style.animationDelay = `${cardIdx * 45}ms`;
+    card.style.animationDelay = `${cardIdx * 25}ms`;
     list.appendChild(card);
   });
 
@@ -1662,4 +1676,58 @@ function checkPairNotificationAlerts(todayData) {
       }
     }
   }
+}
+
+// ─────────────────────────────────────────────
+// 12. Защита от случайного вылета по жесту «Назад» на Android
+// ─────────────────────────────────────────────
+function initBackGestureGuard() {
+  try {
+    history.pushState({ scheduleGuard: true }, "");
+  } catch (_) {}
+
+  window.addEventListener("popstate", () => {
+    // 1. Если открыто выпадающее меню выбора группы — закрываем его
+    const dropdown = document.getElementById("selector-dropdown-menu");
+    if (dropdown && !dropdown.classList.contains("hidden")) {
+      dropdown.classList.add("hidden");
+      document.getElementById("selector-arrow")?.classList.remove("rotate-180");
+      try { history.pushState({ scheduleGuard: true }, ""); } catch (_) {}
+      return;
+    }
+
+    // 2. Если открыта модалка звонков или уведомлений — закрываем её
+    const bellModal = document.getElementById("bell-modal");
+    if (bellModal && !bellModal.classList.contains("hidden")) {
+      closeBellSettings();
+      try { history.pushState({ scheduleGuard: true }, ""); } catch (_) {}
+      return;
+    }
+
+    const notifModal = document.getElementById("notif-modal");
+    if (notifModal && !notifModal.classList.contains("hidden")) {
+      closeNotificationsModal();
+      try { history.pushState({ scheduleGuard: true }, ""); } catch (_) {}
+      return;
+    }
+
+    // 3. Если выбран другой день (не сегодня) — возвращаемся на сегодняшний день
+    if (state.currentSchedule && state.currentSchedule.days) {
+      const now = new Date();
+      const prefix = `${String(now.getDate()).padStart(2, "0")}.${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const todayIdx = state.currentSchedule.days.findIndex((d) => d.day_info.includes(prefix));
+      if (todayIdx !== -1 && state.selectedDayIndex !== todayIdx) {
+        const dir = todayIdx > state.selectedDayIndex ? "next" : "prev";
+        state.selectedDayIndex = todayIdx;
+        updateActiveDayPill();
+        renderDaySchedule(dir);
+        try { history.pushState({ scheduleGuard: true }, ""); } catch (_) {}
+        return;
+      }
+    }
+
+    // Если всё уже закрыто и мы на сегодняшнем дне — возвращаем страховку
+    // (чтобы случайный свайп от края не выкидывал мгновенно из приложения)
+    try { history.pushState({ scheduleGuard: true }, ""); } catch (_) {}
+  });
 }
