@@ -160,9 +160,9 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v9) со стратегией Stale-While-Revalidate
+// PWA Service Worker (v10)
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=9").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=10").then((reg) => {
     reg.update();
   }).catch(console.error);
 }
@@ -270,13 +270,32 @@ function switchMode(newMode) {
 }
 
 // ─────────────────────────────────────────────
-// 2. Загрузка данных (Фоновая, без зависания интерфейса)
+// 2. Загрузка данных (Параллельно и без ожидания списков!)
 // ─────────────────────────────────────────────
-async function loadData() {
+async function loadData(force = false) {
+  // 1) СРАЗУ запрашиваем свежее расписание выбранной группы/преподавателя,
+  // не дожидаясь загрузки списков всех групп и преподавателей!
+  let startedInitialSchedule = false;
+  if (state.currentMode === "teacher") {
+    const tid = state.selectedTeacherId || state.pinnedTeachers[0];
+    if (tid) {
+      startedInitialSchedule = true;
+      selectTeacher(tid, force);
+    }
+  } else {
+    const gid = state.selectedGroupId || state.pinnedGroups[0];
+    if (gid) {
+      startedInitialSchedule = true;
+      selectGroup(gid, force);
+    }
+  }
+
+  // 2) Параллельно обновляем списки групп и преподавателей
+  const qs = force ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
   try {
     const [groupsRes, teachersRes] = await Promise.all([
-      fetch("/api/groups"),
-      fetch("/api/teachers"),
+      fetch(`/api/groups${qs}`, { cache: "no-store" }),
+      fetch(`/api/teachers${qs}`, { cache: "no-store" }),
     ]);
 
     if (groupsRes.ok) {
@@ -290,16 +309,52 @@ async function loadData() {
 
     renderPinnedChips();
 
-    // Запускаем актуализацию выбранной группы/преподавателя
-    if (state.currentMode === "teacher") {
-      const tid = state.selectedTeacherId || (state.pinnedTeachers[0]) || (state.allTeachers[0]?.id);
-      if (tid) selectTeacher(tid);
-    } else {
-      const gid = state.selectedGroupId || (state.pinnedGroups[0]) || (state.allGroups[0]?.id);
-      if (gid) selectGroup(gid);
+    // Обновим шапку, если имя группы/преподавателя пришло позже
+    if (state.currentMode === "teacher" && state.selectedTeacherId) {
+      const teacher = state.allTeachers.find((t) => t.id === state.selectedTeacherId);
+      if (teacher) {
+        const nameEl = document.getElementById("selected-item-name");
+        if (nameEl) nameEl.textContent = teacher.name;
+      }
+    } else if (state.selectedGroupId) {
+      const group = state.allGroups.find((g) => g.id === state.selectedGroupId);
+      if (group) {
+        const nameEl = document.getElementById("selected-item-name");
+        const avatarEl = document.getElementById("selector-avatar");
+        if (nameEl) nameEl.textContent = `Группа ${group.name}`;
+        if (avatarEl) avatarEl.textContent = group.name.slice(0, 3);
+      }
+    }
+
+    // Если при старте ещё не была выбрана никакая группа/преподаватель — выбираем первую из списка
+    if (!startedInitialSchedule) {
+      if (state.currentMode === "teacher") {
+        const tid = state.allTeachers[0]?.id;
+        if (tid) selectTeacher(tid, force);
+      } else {
+        const gid = state.allGroups[0]?.id;
+        if (gid) selectGroup(gid, force);
+      }
     }
   } catch (err) {
     console.warn("Фоновое обновление групп/преподавателей отложено:", err);
+  }
+}
+
+function setRefreshSpinning(isSpinning) {
+  const icon = document.getElementById("refresh-icon");
+  const btn = document.getElementById("refresh-btn");
+  if (icon) icon.classList.toggle("animate-spin", isSpinning);
+  if (btn) btn.disabled = isSpinning;
+}
+
+function forceRefreshSchedule() {
+  if (state.currentMode === "teacher" && state.selectedTeacherId) {
+    selectTeacher(state.selectedTeacherId, true);
+  } else if (state.selectedGroupId) {
+    selectGroup(state.selectedGroupId, true);
+  } else {
+    loadData(true);
   }
 }
 
@@ -521,7 +576,12 @@ function renderPinnedChips() {
 // ─────────────────────────────────────────────
 // 5. Выбор Группы / Преподавателя
 // ─────────────────────────────────────────────
-async function selectGroup(groupId) {
+function formatNowTime() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+async function selectGroup(groupId, force = false) {
   state.selectedGroupId = groupId;
   localStorage.setItem("my_schedule_group", groupId);
   renderPinnedChips();
@@ -533,7 +593,6 @@ async function selectGroup(groupId) {
 
   if (group) {
     if (nameEl) nameEl.textContent = `Группа ${group.name}`;
-    if (subEl) subEl.textContent = "Студенческая группа";
     if (avatarEl) avatarEl.textContent = group.name.slice(0, 3);
   }
 
@@ -553,13 +612,17 @@ async function selectGroup(groupId) {
     } catch (_) {}
   }
 
+  if (subEl) subEl.textContent = force ? "Загружаем свежее..." : "Обновление...";
+  setRefreshSpinning(true);
+
   // Спиннер крутим ТОЛЬКО если у нас вообще нет кэша для этой группы
   if (!hasRenderedCached) {
     showLoader(true);
   }
 
   try {
-    const res = await fetch(`/api/schedule/${groupId}`);
+    const qs = force ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
+    const res = await fetch(`/api/schedule/${groupId}${qs}`, { cache: "no-store" });
     if (!res.ok) throw new Error("Не удалось загрузить расписание группы");
 
     const freshSchedule = await res.json();
@@ -570,18 +633,23 @@ async function selectGroup(groupId) {
     renderDaysRibbon();
     renderDaySchedule();
     updateLiveStatusBar();
+    if (subEl) subEl.textContent = `Обновлено в ${formatNowTime()}`;
   } catch (err) {
     console.warn("Фоновое обновление расписания группы отложено:", err);
-    if (!hasRenderedCached) {
+    if (hasRenderedCached) {
+      if (subEl) subEl.textContent = "Из кэша • нажми 🔄 для обновления";
+    } else {
+      if (subEl) subEl.textContent = "Ошибка загрузки";
       document.getElementById("day-schedule-content").innerHTML =
-        `<div class="p-6 text-center text-xs text-red-500 font-medium">Сервер просыпается... Попробуй через пару секунд</div>`;
+        `<div class="p-6 text-center text-xs text-red-500 font-medium">Сервер просыпается... Нажми 🔄 через пару секунд</div>`;
     }
   } finally {
     showLoader(false);
+    setRefreshSpinning(false);
   }
 }
 
-async function selectTeacher(teacherId) {
+async function selectTeacher(teacherId, force = false) {
   state.selectedTeacherId = teacherId;
   localStorage.setItem("my_schedule_teacher", teacherId);
   renderPinnedChips();
@@ -593,7 +661,6 @@ async function selectTeacher(teacherId) {
 
   if (teacher) {
     if (nameEl) nameEl.textContent = teacher.name;
-    if (subEl) subEl.textContent = "Преподаватель колледжа";
     if (avatarEl) avatarEl.textContent = "👤";
   }
 
@@ -613,13 +680,17 @@ async function selectTeacher(teacherId) {
     } catch (_) {}
   }
 
+  if (subEl) subEl.textContent = force ? "Загружаем свежее..." : "Обновление...";
+  setRefreshSpinning(true);
+
   // Спиннер крутим ТОЛЬКО если у нас вообще нет кэша
   if (!hasRenderedCached) {
     showLoader(true);
   }
 
   try {
-    const res = await fetch(`/api/schedule/teacher/${teacherId}`);
+    const qs = force ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
+    const res = await fetch(`/api/schedule/teacher/${teacherId}${qs}`, { cache: "no-store" });
     if (!res.ok) throw new Error("Не удалось загрузить расписание преподавателя");
 
     const freshSchedule = await res.json();
@@ -630,14 +701,19 @@ async function selectTeacher(teacherId) {
     renderDaysRibbon();
     renderDaySchedule();
     updateLiveStatusBar();
+    if (subEl) subEl.textContent = `Обновлено в ${formatNowTime()}`;
   } catch (err) {
     console.warn("Фоновое обновление расписания преподавателя отложено:", err);
-    if (!hasRenderedCached) {
+    if (hasRenderedCached) {
+      if (subEl) subEl.textContent = "Из кэша • нажми 🔄 для обновления";
+    } else {
+      if (subEl) subEl.textContent = "Ошибка загрузки";
       document.getElementById("day-schedule-content").innerHTML =
-        `<div class="p-6 text-center text-xs text-red-500 font-medium">Сервер просыпается... Попробуй через пару секунд</div>`;
+        `<div class="p-6 text-center text-xs text-red-500 font-medium">Сервер просыпается... Нажми 🔄 через пару секунд</div>`;
     }
   } finally {
     showLoader(false);
+    setRefreshSpinning(false);
   }
 }
 

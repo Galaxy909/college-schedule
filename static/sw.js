@@ -1,20 +1,22 @@
 /**
- * sw.js — Service Worker со сверхбыстрой стратегией Stale-While-Revalidate.
- * Версия v9: Мгновенное открытие за 0.05 сек даже при спящем Render!
+ * sw.js — Service Worker (v10).
+ * Статика: мгновенный Stale-While-Revalidate.
+ * API (/api/...): всегда напрямую в сеть без кэширования SW,
+ * чтобы расписание никогда не залипало на старой неделе!
  */
 
-const CACHE_NAME = "schedule-v9";
+const CACHE_NAME = "schedule-v10";
 const STATIC_ASSETS = [
   "/",
   "/static/index.html",
-  "/static/style.css?v=9",
-  "/static/app.js?v=9",
-  "/static/manifest.json?v=9",
+  "/static/style.css?v=10",
+  "/static/app.js?v=10",
+  "/static/manifest.json?v=10",
   "/static/icon-192.png",
   "/static/icon-512.png",
 ];
 
-// Установка: предварительно кэшируем все ресурсы
+// Установка: кэшируем актуальную статику
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -24,7 +26,7 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Активация: мгновенно берём управление на себя и очищаем старые версии
+// Активация: удаляем все старые кэши (v1..v9)
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -35,13 +37,16 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Stale-While-Revalidate стратегия для статики:
-// 1. Мгновенно отдаём кэш (0.01 сек!)
-// 2. В фоне параллельно запрашиваем сеть для обновления
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Для статических файлов и главной страницы
+  // API-запросы НЕ перехватываем и НЕ кэшируем в Service Worker!
+  // Иначе при долгом пробуждении Render SW отдавал старый кэш как свежий.
+  if (url.pathname.startsWith("/api/")) {
+    return;
+  }
+
+  // Для статики и главной страницы: Stale-While-Revalidate
   if (
     event.request.method === "GET" &&
     (url.pathname === "/" ||
@@ -54,7 +59,6 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) => {
         return cache.match(event.request).then((cachedResponse) => {
-          // Фоновое обновление кэша
           const fetchPromise = fetch(event.request)
             .then((networkResponse) => {
               if (networkResponse && networkResponse.status === 200) {
@@ -64,26 +68,11 @@ self.addEventListener("fetch", (event) => {
             })
             .catch(() => cachedResponse);
 
-          // Отдаём кэш МГНОВЕННО, если он есть, иначе ждём сеть
           return cachedResponse || fetchPromise;
         });
       })
     );
-    return;
   }
-
-  // Для API запросов: пробуем сеть, если сервер спит или оффлайн — ищем в кэше
-  event.respondWith(
-    fetch(event.request)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const responseClone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
-        }
-        return networkResponse;
-      })
-      .catch(() => caches.match(event.request))
-  );
 });
 
 // Обработка клика по системному уведомлению: открываем приложение

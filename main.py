@@ -69,77 +69,85 @@ def set_cache(key: str, data: Any):
     _cache[key] = (time.time(), data)
 
 
+NO_CACHE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+}
+
+
 # ─────────────────────────────────────────────
 #  API Эндпоинты (маршруты)
 # ─────────────────────────────────────────────
 
 @app.get("/api/groups")
-def api_groups():
+def api_groups(force: bool = False):
     """
     Маршрут: GET /api/groups
     Возвращает список всех групп колледжа.
-    Пример ответа:
-      [{"id": "cg8.htm", "name": "911"}, {"id": "cg17.htm", "name": "921"}, ...]
     """
-    cached = get_from_cache("groups")
-    if cached:
-        return cached
+    if not force:
+        cached = get_from_cache("groups")
+        if cached:
+            return JSONResponse(content=cached, headers=NO_CACHE_HEADERS)
 
-    groups = schedule_parser.get_groups()
+    groups = schedule_parser.get_groups(force=force)
     set_cache("groups", groups)
-    return groups
+    return JSONResponse(content=groups, headers=NO_CACHE_HEADERS)
 
 
 @app.get("/api/teachers")
-def api_teachers():
+def api_teachers(force: bool = False):
     """
     Маршрут: GET /api/teachers
     Возвращает список всех преподавателей колледжа.
     """
-    cached = get_from_cache("teachers")
-    if cached:
-        return cached
+    if not force:
+        cached = get_from_cache("teachers")
+        if cached:
+            return JSONResponse(content=cached, headers=NO_CACHE_HEADERS)
 
-    teachers = schedule_parser.get_teachers()
+    teachers = schedule_parser.get_teachers(force=force)
     set_cache("teachers", teachers)
-    return teachers
+    return JSONResponse(content=teachers, headers=NO_CACHE_HEADERS)
 
 
 @app.get("/api/schedule/teacher/{teacher_id:path}")
-def api_teacher_schedule(teacher_id: str):
+def api_teacher_schedule(teacher_id: str, force: bool = False):
     """
     Маршрут: GET /api/schedule/teacher/cp23.htm
     Возвращает расписание конкретного преподавателя на неделю.
     """
     cache_key = f"teacher:{teacher_id}"
-    cached = get_from_cache(cache_key)
-    if cached:
-        return cached
+    if not force:
+        cached = get_from_cache(cache_key)
+        if cached:
+            return JSONResponse(content=cached, headers=NO_CACHE_HEADERS)
 
-    schedule = schedule_parser.get_teacher_schedule(teacher_id)
+    schedule = schedule_parser.get_teacher_schedule(teacher_id, force=force)
     set_cache(cache_key, schedule)
-    return JSONResponse(content=schedule)
+    return JSONResponse(content=schedule, headers=NO_CACHE_HEADERS)
 
 
 @app.get("/api/schedule/{group_id:path}")
-def api_schedule(group_id: str):
+def api_schedule(group_id: str, force: bool = False):
     """
     Маршрут: GET /api/schedule/cg8.htm
     Возвращает расписание конкретной группы на неделю.
     """
     cache_key = f"schedule:{group_id}"
-    cached = get_from_cache(cache_key)
-    if cached:
-        return cached
+    if not force:
+        cached = get_from_cache(cache_key)
+        if cached:
+            return JSONResponse(content=cached, headers=NO_CACHE_HEADERS)
 
     # Проверяем что группа существует
     groups = schedule_parser.get_groups()
     if not any(g["id"] == group_id for g in groups):
         raise HTTPException(status_code=404, detail=f"Группа '{group_id}' не найдена")
 
-    schedule = schedule_parser.get_schedule(group_id)
+    schedule = schedule_parser.get_schedule(group_id, force=force)
     set_cache(cache_key, schedule)
-    return JSONResponse(content=schedule)
+    return JSONResponse(content=schedule, headers=NO_CACHE_HEADERS)
 
 
 @app.get("/")

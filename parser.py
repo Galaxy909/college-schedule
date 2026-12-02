@@ -60,14 +60,15 @@ def _write_disk_cache(filename: str, data: Any):
         print(f"Ошибка записи кэша: {e}")
 
 
-def get_groups() -> List[Dict[str, str]]:
+def get_groups(force: bool = False) -> List[Dict[str, str]]:
     """
     Получить список всех групп колледжа.
-    Кэш на 24 часа (86400 сек) — группы не меняются каждый час.
+    Кэш на 6 часов (21600 сек).
     """
-    cached = _read_disk_cache("groups.json", max_age_seconds=86400)
-    if cached:
-        return cached
+    if not force:
+        cached = _read_disk_cache("groups.json", max_age_seconds=21600)
+        if cached:
+            return cached
 
     url = f"{BASE_URL}/cg.htm"
     try:
@@ -102,15 +103,16 @@ def get_groups() -> List[Dict[str, str]]:
     return []
 
 
-def get_schedule(group_file: str) -> Dict[str, Any]:
+def get_schedule(group_file: str, force: bool = False) -> Dict[str, Any]:
     """
     Получить расписание для конкретной группы (например, "cg8.htm").
-    Кэш на 4 часа (14400 сек).
+    Кэш на 30 минут (1800 сек). При force=True всегда тянет с сайта колледжа.
     """
     cache_name = f"schedule_{group_file}.json"
-    cached = _read_disk_cache(cache_name, max_age_seconds=14400)
-    if cached:
-        return cached
+    if not force:
+        cached = _read_disk_cache(cache_name, max_age_seconds=1800)
+        if cached:
+            return cached
 
     url = f"{BASE_URL}/{group_file}"
     try:
@@ -206,14 +208,15 @@ def get_schedule(group_file: str) -> Dict[str, Any]:
     return {"group": group_file, "updated_at": "", "days": []}
 
 
-def get_teachers() -> List[Dict[str, str]]:
+def get_teachers(force: bool = False) -> List[Dict[str, str]]:
     """
     Получить список всех преподавателей колледжа.
-    Кэш на 24 часа (86400 сек).
+    Кэш на 6 часов (21600 сек).
     """
-    cached = _read_disk_cache("teachers.json", max_age_seconds=86400)
-    if cached:
-        return cached
+    if not force:
+        cached = _read_disk_cache("teachers.json", max_age_seconds=21600)
+        if cached:
+            return cached
 
     url = f"{BASE_URL}/cp.htm"
     try:
@@ -246,15 +249,16 @@ def get_teachers() -> List[Dict[str, str]]:
     return []
 
 
-def get_teacher_schedule(teacher_file: str) -> Dict[str, Any]:
+def get_teacher_schedule(teacher_file: str, force: bool = False) -> Dict[str, Any]:
     """
     Получить расписание преподавателя (например, 'cp23.htm').
-    Кэш на 4 часа (14400 сек).
+    Кэш на 30 минут (1800 сек). При force=True всегда тянет с сайта колледжа.
     """
     cache_name = f"schedule_teacher_{teacher_file}.json"
-    cached = _read_disk_cache(cache_name, max_age_seconds=14400)
-    if cached:
-        return cached
+    if not force:
+        cached = _read_disk_cache(cache_name, max_age_seconds=1800)
+        if cached:
+            return cached
 
     url = f"{BASE_URL}/{teacher_file}"
     try:
