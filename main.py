@@ -53,12 +53,12 @@ CACHE_TTL = 15 * 60  # 15 минут в секундах
 _cache: Dict[str, tuple] = {}
 
 
-def get_from_cache(key: str):
+def get_from_cache(key: str, ttl: int = CACHE_TTL):
     """Берём данные из кэша, если они ещё свежие."""
     entry = _cache.get(key)
     if entry:
         timestamp, data = entry
-        if time.time() - timestamp < CACHE_TTL:
+        if time.time() - timestamp < ttl:
             return data
         del _cache[key]
     return None
@@ -119,8 +119,8 @@ def api_teacher_schedule(teacher_id: str, force: bool = False):
     """
     cache_key = f"teacher:{teacher_id}"
     if not force:
-        cached = get_from_cache(cache_key)
-        if cached:
+        cached = get_from_cache(cache_key, ttl=schedule_parser.get_schedule_cache_ttl())
+        if cached and not schedule_parser.is_schedule_week_outdated(cached):
             return JSONResponse(content=cached, headers=NO_CACHE_HEADERS)
 
     schedule = schedule_parser.get_teacher_schedule(teacher_id, force=force)
@@ -136,8 +136,8 @@ def api_schedule(group_id: str, force: bool = False):
     """
     cache_key = f"schedule:{group_id}"
     if not force:
-        cached = get_from_cache(cache_key)
-        if cached:
+        cached = get_from_cache(cache_key, ttl=schedule_parser.get_schedule_cache_ttl())
+        if cached and not schedule_parser.is_schedule_week_outdated(cached):
             return JSONResponse(content=cached, headers=NO_CACHE_HEADERS)
 
     # Проверяем что группа существует

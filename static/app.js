@@ -162,13 +162,34 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v11) + автообновление при возврате в приложение
+// PWA Service Worker (v12) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=11").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=12").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
+}
+
+// Сигнатура недели (первая и последняя дата), чтобы мгновенно заметить выход новой недели
+function getWeekSignature(schedule) {
+  if (!schedule || !Array.isArray(schedule.days) || schedule.days.length === 0) return "";
+  return `${schedule.days[0].day_info}|${schedule.days[schedule.days.length - 1].day_info}`;
+}
+
+// Проверяет, устарела ли неделя в локальном кэше (сегодня > последней даты в расписании)
+function isScheduleWeekOutdated(schedule) {
+  if (!schedule || !Array.isArray(schedule.days) || schedule.days.length === 0) return true;
+  let lastDate = null;
+  for (const d of schedule.days) {
+    const match = (d.day_info || "").match(/(\d{2})\.(\d{2})\.(\d{4})/);
+    if (match) {
+      const parsed = new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), 23, 59, 59);
+      if (!lastDate || parsed > lastDate) lastDate = parsed;
+    }
+  }
+  if (!lastDate) return false;
+  return new Date() > lastDate;
 }
 
 // Автоматическое обновление при возврате на сайт / в PWA-приложение или появлении сети
@@ -183,16 +204,33 @@ function autoSyncOnResume(reason) {
 
   // Не спамим сервер, если обновление уже идёт или прошло меньше 60 секунд
   const elapsed = Date.now() - state.lastSyncAt;
+  const weekOutdated = isScheduleWeekOutdated(state.currentSchedule);
   if (state.isSyncing) return;
-  if (reason !== "online" && elapsed < 60 * 1000) return;
+  if (!weekOutdated && reason !== "online" && reason !== "poll" && elapsed < 60 * 1000) return;
+
+  // Если текущая сохранённая неделя уже закончилась — пробиваем кэш принудительно (force=true)
+  const shouldForce = weekOutdated;
 
   if (state.currentMode === "teacher" && state.selectedTeacherId) {
-    selectTeacher(state.selectedTeacherId, false);
+    selectTeacher(state.selectedTeacherId, shouldForce);
   } else if (state.selectedGroupId) {
-    selectGroup(state.selectedGroupId, false);
+    selectGroup(state.selectedGroupId, shouldForce);
   } else {
-    loadData(false);
+    loadData(shouldForce);
   }
+}
+
+// Фоновая проверка выхода новой недели, пока приложение открыто
+function startBackgroundWeekWatcher() {
+  setInterval(() => {
+    if (document.visibilityState !== "visible" || state.isSyncing) return;
+    const now = new Date();
+    const isSundayOrMondayMorning = now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 11);
+    const intervalMs = isSundayOrMondayMorning ? 3 * 60 * 1000 : 10 * 60 * 1000;
+    if (Date.now() - state.lastSyncAt >= intervalMs) {
+      autoSyncOnResume("poll");
+    }
+  }, 60 * 1000);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -204,9 +242,10 @@ document.addEventListener("DOMContentLoaded", () => {
   // Пользователь сразу видит расписание без ожидания сервера Render
   restoreInstantCachedView();
 
-  // Фоновая синхронизация с сервером
-  loadData();
+  // Фоновая синхронизация с сервером (если в кэше прошлая неделя — сразу force=true)
+  loadData(isScheduleWeekOutdated(state.currentSchedule));
   startLiveTimer();
+  startBackgroundWeekWatcher();
 
   // Автообновление, когда возвращаешься в свернутое приложение или вкладку
   document.addEventListener("visibilitychange", () => {
@@ -669,11 +708,16 @@ async function selectGroup(groupId, force = false) {
   }
 
   try {
-    const qs = force ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
+    const prevWeekSig = getWeekSignature(state.currentSchedule);
+    const shouldForce = force || isScheduleWeekOutdated(state.currentSchedule);
+    const qs = shouldForce ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
     const res = await fetch(`/api/schedule/${groupId}${qs}`, { cache: "no-store" });
     if (!res.ok) throw new Error("Не удалось загрузить расписание группы");
 
     const freshSchedule = await res.json();
+    const newWeekSig = getWeekSignature(freshSchedule);
+    const isNewWeek = prevWeekSig && newWeekSig && prevWeekSig !== newWeekSig;
+
     state.currentSchedule = freshSchedule;
     state.lastSyncAt = Date.now();
     localStorage.setItem(cacheKey, JSON.stringify(freshSchedule));
@@ -682,7 +726,11 @@ async function selectGroup(groupId, force = false) {
     renderDaysRibbon();
     renderDaySchedule();
     updateLiveStatusBar();
-    if (subEl) subEl.textContent = `Обновлено в ${formatNowTime()}`;
+    if (subEl) {
+      subEl.textContent = isNewWeek
+        ? `Новая неделя загружена ✨ (${formatNowTime()})`
+        : `Обновлено в ${formatNowTime()}`;
+    }
   } catch (err) {
     console.warn("Фоновое обновление расписания группы отложено:", err);
     if (hasRenderedCached) {
@@ -740,11 +788,16 @@ async function selectTeacher(teacherId, force = false) {
   }
 
   try {
-    const qs = force ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
+    const prevWeekSig = getWeekSignature(state.currentSchedule);
+    const shouldForce = force || isScheduleWeekOutdated(state.currentSchedule);
+    const qs = shouldForce ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
     const res = await fetch(`/api/schedule/teacher/${teacherId}${qs}`, { cache: "no-store" });
     if (!res.ok) throw new Error("Не удалось загрузить расписание преподавателя");
 
     const freshSchedule = await res.json();
+    const newWeekSig = getWeekSignature(freshSchedule);
+    const isNewWeek = prevWeekSig && newWeekSig && prevWeekSig !== newWeekSig;
+
     state.currentSchedule = freshSchedule;
     state.lastSyncAt = Date.now();
     localStorage.setItem(cacheKey, JSON.stringify(freshSchedule));
@@ -753,7 +806,11 @@ async function selectTeacher(teacherId, force = false) {
     renderDaysRibbon();
     renderDaySchedule();
     updateLiveStatusBar();
-    if (subEl) subEl.textContent = `Обновлено в ${formatNowTime()}`;
+    if (subEl) {
+      subEl.textContent = isNewWeek
+        ? `Новая неделя загружена ✨ (${formatNowTime()})`
+        : `Обновлено в ${formatNowTime()}`;
+    }
   } catch (err) {
     console.warn("Фоновое обновление расписания преподавателя отложено:", err);
     if (hasRenderedCached) {

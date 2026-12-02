@@ -9,9 +9,11 @@ parser.py — Супер-парсер расписания с дисковым �
 """
 
 import os
+import re
 import json
 import time
 import sys
+from datetime import datetime, date
 from typing import List, Dict, Any
 import httpx
 from bs4 import BeautifulSoup
@@ -33,6 +35,48 @@ HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
 }
+
+
+def get_schedule_cache_ttl() -> int:
+    """
+    Умный срок жизни кэша расписания:
+    - В воскресенье (когда колледж выкладывает новую неделю) и в понедельник до 11:00
+      проверяем сайт каждые 3 минуты (180 сек), чтобы новая неделя появилась почти мгновенно!
+    - В остальные дни — раз в 15 минут (900 сек).
+    """
+    now = datetime.now()
+    if now.weekday() == 6 or (now.weekday() == 0 and now.hour < 11):
+        return 180
+    return 900
+
+
+def is_schedule_week_outdated(data: Any) -> bool:
+    """
+    Проверяет, не устарела ли неделя в кэше.
+    Если сегодняшняя дата больше последней даты в расписании — неделя уже прошла,
+    кэш считается устаревшим и мы сразу идём на сайт колледжа за новой неделей.
+    """
+    if not isinstance(data, dict):
+        return True
+    days = data.get("days")
+    if not days:
+        return True
+
+    last_date = None
+    for d in days:
+        day_info = d.get("day_info", "")
+        match = re.search(r"(\d{2})\.(\d{2})\.(\d{4})", day_info)
+        if match:
+            try:
+                parsed = date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+                if last_date is None or parsed > last_date:
+                    last_date = parsed
+            except ValueError:
+                pass
+
+    if last_date is None:
+        return False
+    return date.today() > last_date
 
 
 def _read_disk_cache(filename: str, max_age_seconds: int = 1800) -> Any:
@@ -106,12 +150,12 @@ def get_groups(force: bool = False) -> List[Dict[str, str]]:
 def get_schedule(group_file: str, force: bool = False) -> Dict[str, Any]:
     """
     Получить расписание для конкретной группы (например, "cg8.htm").
-    Кэш на 30 минут (1800 сек). При force=True всегда тянет с сайта колледжа.
+    Умный кэш: 3 мин в Вс/Пн утром, 15 мин в будни; авто-сброс при смене недели.
     """
     cache_name = f"schedule_{group_file}.json"
     if not force:
-        cached = _read_disk_cache(cache_name, max_age_seconds=1800)
-        if cached:
+        cached = _read_disk_cache(cache_name, max_age_seconds=get_schedule_cache_ttl())
+        if cached and not is_schedule_week_outdated(cached):
             return cached
 
     url = f"{BASE_URL}/{group_file}"
@@ -252,12 +296,12 @@ def get_teachers(force: bool = False) -> List[Dict[str, str]]:
 def get_teacher_schedule(teacher_file: str, force: bool = False) -> Dict[str, Any]:
     """
     Получить расписание преподавателя (например, 'cp23.htm').
-    Кэш на 30 минут (1800 сек). При force=True всегда тянет с сайта колледжа.
+    Умный кэш: 3 мин в Вс/Пн утром, 15 мин в будни; авто-сброс при смене недели.
     """
     cache_name = f"schedule_teacher_{teacher_file}.json"
     if not force:
-        cached = _read_disk_cache(cache_name, max_age_seconds=1800)
-        if cached:
+        cached = _read_disk_cache(cache_name, max_age_seconds=get_schedule_cache_ttl())
+        if cached and not is_schedule_week_outdated(cached):
             return cached
 
     url = f"{BASE_URL}/{teacher_file}"
