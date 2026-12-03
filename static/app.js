@@ -162,13 +162,38 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v16) + автообновление при возврате и смене недели
+// PWA Service Worker (v17) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=16").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=17").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
+}
+
+// Умный fetch с авто-повторами (если Render просыпается и первый запрос дал 502/503 или обрыв)
+async function fetchWithRetry(url, options = {}, retries = 3, onRetry = null) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, options);
+      if (res.ok) return res;
+      // 502/503/504 — типичный ответ Render во время холодного старта
+      if ([502, 503, 504].includes(res.status) && attempt < retries) {
+        if (onRetry) onRetry(attempt + 1);
+        await new Promise((r) => setTimeout(r, 3500));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        if (onRetry) onRetry(attempt + 1);
+        await new Promise((r) => setTimeout(r, 3500));
+      }
+    }
+  }
+  throw lastErr || new Error("Сервер не ответил");
 }
 
 // Сигнатура недели (первая и последняя дата), чтобы мгновенно заметить выход новой недели
@@ -712,7 +737,14 @@ async function selectGroup(groupId, force = false) {
     const prevWeekSig = getWeekSignature(state.currentSchedule);
     const shouldForce = force || isScheduleWeekOutdated(state.currentSchedule);
     const qs = shouldForce ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
-    const res = await fetch(`/api/schedule/${groupId}${qs}`, { cache: "no-store" });
+    const res = await fetchWithRetry(
+      `/api/schedule/${groupId}${qs}`,
+      { cache: "no-store" },
+      3,
+      (nextAttempt) => {
+        if (subEl) subEl.textContent = `Будим сервер (попытка ${nextAttempt}/3)...`;
+      }
+    );
     if (!res.ok) throw new Error("Не удалось загрузить расписание группы");
 
     const freshSchedule = await res.json();
@@ -792,7 +824,14 @@ async function selectTeacher(teacherId, force = false) {
     const prevWeekSig = getWeekSignature(state.currentSchedule);
     const shouldForce = force || isScheduleWeekOutdated(state.currentSchedule);
     const qs = shouldForce ? `?force=1&_t=${Date.now()}` : `?_t=${Date.now()}`;
-    const res = await fetch(`/api/schedule/teacher/${teacherId}${qs}`, { cache: "no-store" });
+    const res = await fetchWithRetry(
+      `/api/schedule/teacher/${teacherId}${qs}`,
+      { cache: "no-store" },
+      3,
+      (nextAttempt) => {
+        if (subEl) subEl.textContent = `Будим сервер (попытка ${nextAttempt}/3)...`;
+      }
+    );
     if (!res.ok) throw new Error("Не удалось загрузить расписание преподавателя");
 
     const freshSchedule = await res.json();
