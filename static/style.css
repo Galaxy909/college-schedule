@@ -419,6 +419,14 @@ body {
   transform: scale(0.985);
 }
 
+/* Выбранный пункт в выпадающем списке (строгий тёмно-серый, ноль фиолетового) */
+.dropdown-item-selected {
+  background-color: var(--card-bg-elevated);
+  color: var(--text-primary);
+  font-weight: 700;
+  border: 1px solid var(--card-hover-border);
+}
+
 /* ═══════════════════════════════════════
    7. ЭКРАН «НА ЭТОМ ВСЁ» (ПАРЫ ЗАКОНЧИЛИСЬ)
 ═══════════════════════════════════════ */

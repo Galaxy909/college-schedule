@@ -162,10 +162,10 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v18) + автообновление при возврате и смене недели
+// PWA Service Worker (v19) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=18").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=19").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
@@ -523,9 +523,9 @@ function renderDropdownItems() {
       const isSelected = g.id === state.selectedGroupId;
       const isPinned = state.pinnedGroups.includes(g.id);
 
-      item.className = `w-full px-3 py-2.5 rounded-2xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+      item.className = `w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
         isSelected
-          ? "bg-violet-100 dark:bg-gradient-to-r dark:from-violet-600/30 dark:to-indigo-600/30 text-violet-800 dark:text-white font-bold border border-violet-300 dark:border-violet-500/40"
+          ? "dropdown-item-selected"
           : "text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10"
       }`;
 
@@ -562,9 +562,9 @@ function renderDropdownItems() {
       const isSelected = t.id === state.selectedTeacherId;
       const isPinned = state.pinnedTeachers.includes(t.id);
 
-      item.className = `w-full px-3 py-2.5 rounded-2xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+      item.className = `w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
         isSelected
-          ? "bg-violet-100 dark:bg-gradient-to-r dark:from-violet-600/30 dark:to-indigo-600/30 text-violet-800 dark:text-white font-bold border border-violet-300 dark:border-violet-500/40"
+          ? "dropdown-item-selected"
           : "text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10"
       }`;
 
@@ -1097,7 +1097,7 @@ function renderDaySchedule(direction = null) {
 
   if (pairNumbers.length === 0) {
     const empty = document.createElement("div");
-    empty.className = "py-14 text-center text-xs text-slate-400 space-y-1.5";
+    empty.className = "done-card-enter py-14 text-center text-xs text-slate-400 space-y-1.5";
     empty.innerHTML = `
       <p class="font-display text-lg font-bold text-slate-700 dark:text-slate-200">Пар нет 🎉</p>
       <p class="text-slate-500 dark:text-slate-400">На этот день занятий не запланировано</p>
@@ -1105,9 +1105,50 @@ function renderDaySchedule(direction = null) {
     container.appendChild(empty);
   } else {
     container.appendChild(list);
+
+    // Если выбран сегодняшний день и все пары уже закончились — показываем блок «На этом всё» внизу под парами!
+    const now = new Date();
+    const todayPrefix = `${String(now.getDate()).padStart(2, "0")}.${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const isSelectedToday = currentDay.day_info && currentDay.day_info.includes(todayPrefix);
+    if (isSelectedToday) {
+      let lastBell = null;
+      pairNumbers.forEach((num) => {
+        const bell = dayBells.find((b) => b.num === num);
+        if (bell && (!lastBell || bell.end > lastBell.end)) {
+          lastBell = bell;
+        }
+      });
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      if (lastBell && currentMinutes >= lastBell.end) {
+        appendDayDoneFooter(container, lastBell.endStr);
+      }
+    }
   }
 
   if (window.lucide) lucide.createIcons();
+}
+
+// Анимированный блок «На этом всё» внизу под парами (как «Пар нет» в воскресенье)
+function appendDayDoneFooter(container, endTimeStr) {
+  if (!container || document.getElementById("day-done-footer")) return;
+  const doneBlock = document.createElement("div");
+  doneBlock.id = "day-done-footer";
+  doneBlock.onclick = () => triggerDoneConfetti();
+  doneBlock.className = "done-card-enter py-10 text-center space-y-2.5 cursor-pointer select-none relative overflow-hidden";
+  doneBlock.innerHTML = `
+    <div id="done-badge-anchor" class="relative w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center mx-auto">
+      <svg viewBox="0 0 48 48" class="w-7 h-7" fill="none">
+        <circle cx="24" cy="24" r="20" stroke="#30d158" stroke-width="3" stroke-linecap="round" class="done-ring" />
+        <path d="M15 24.5L21.5 31L33.5 18" stroke="#30d158" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="done-check" />
+      </svg>
+    </div>
+    <p class="font-display text-lg font-bold text-slate-900 dark:text-white tracking-tight">На этом всё 🎉</p>
+    <p class="text-xs text-slate-500 dark:text-slate-400">
+      Пары закончились в <span class="font-mono-val font-semibold text-slate-700 dark:text-slate-300">${endTimeStr}</span> · можно отдыхать
+    </p>
+  `;
+  container.appendChild(doneBlock);
+  setTimeout(() => triggerDoneConfetti(), 380);
 }
 
 // ─────────────────────────────────────────────
@@ -1288,35 +1329,16 @@ function updateLiveStatusBar() {
       </div>
     `;
   } else if (lastTodayBell && currentMinutes >= lastTodayBell.end) {
-    // Все пары на сегодня закончились — показываем экран «На этом всё» с анимацией!
-    const doneKey = `done_${prefix}_${lastTodayBell.end}`;
-    bar.classList.remove("hidden");
+    // Верхний виджет скрываем — «На этом всё» теперь живёт аккуратно внизу под списком пар!
+    bar.dataset.statusKey = "";
+    bar.classList.add("hidden");
 
-    // Не перерисовываем каждую секунду, чтобы анимация галочки и конфетти не дёргалась
-    if (bar.dataset.statusKey !== doneKey) {
-      bar.dataset.statusKey = doneKey;
-      bar.innerHTML = `
-        <div onclick="triggerDoneConfetti()" class="done-card-enter flex items-center justify-between gap-3 cursor-pointer select-none relative">
-          <div class="flex items-center gap-3.5 min-w-0">
-            <div id="done-badge-anchor" class="relative w-11 h-11 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center flex-shrink-0">
-              <svg viewBox="0 0 48 48" class="w-7 h-7" fill="none">
-                <circle cx="24" cy="24" r="20" stroke="#30d158" stroke-width="3" stroke-linecap="round" class="done-ring" />
-                <path d="M15 24.5L21.5 31L33.5 18" stroke="#30d158" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="done-check" />
-              </svg>
-            </div>
-            <div class="min-w-0">
-              <div class="text-base font-bold text-slate-900 dark:text-white tracking-tight">На этом всё 🎉</div>
-              <div class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                Пары закончились в <span class="font-mono-val font-semibold text-slate-700 dark:text-slate-300">${lastTodayBell.endStr}</span> · можно отдыхать
-              </div>
-            </div>
-          </div>
-          <span class="font-mono-val text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex-shrink-0">
-            Свободен
-          </span>
-        </div>
-      `;
-      setTimeout(() => triggerDoneConfetti(), 380);
+    // Если пользователь прямо сейчас смотрит сегодняшний день и последняя пара только что закончилась —
+    // автоматически добавляем блок «На этом всё» вниз без перезагрузки!
+    const activeDay = state.currentSchedule.days[state.selectedDayIndex];
+    if (activeDay && activeDay.day_info && activeDay.day_info.includes(prefix)) {
+      const container = document.getElementById("day-schedule-content");
+      appendDayDoneFooter(container, lastTodayBell.endStr);
     }
   } else {
     bar.dataset.statusKey = "";
