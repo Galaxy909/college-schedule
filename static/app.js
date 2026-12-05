@@ -162,10 +162,10 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v17) + автообновление при возврате и смене недели
+// PWA Service Worker (v18) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=17").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=18").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
@@ -1153,10 +1153,16 @@ function updateLiveStatusBar() {
   let secondsRemaining = 0;
   let activePairNum = null;
   let activeBell = null;
+  let lastTodayBell = null;
 
   for (const bell of todayBells) {
     const matching = todayData.lessons.filter((l) => l.number === bell.num);
     if (matching.length === 0) continue;
+
+    // Запоминаем последнюю пару на сегодня (чтобы знать, когда день закончился)
+    if (!lastTodayBell || bell.end > lastTodayBell.end) {
+      lastTodayBell = bell;
+    }
 
     if (currentMinutes >= bell.start && currentMinutes < bell.end) {
       currentLessons = matching;
@@ -1183,6 +1189,7 @@ function updateLiveStatusBar() {
   const isTeacher = state.currentMode === "teacher";
 
   if (currentLessons.length > 0 && activeBell) {
+    bar.dataset.statusKey = "";
     bar.classList.remove("hidden");
     const mins = Math.floor(secondsRemaining / 60);
     const secs = secondsRemaining % 60;
@@ -1251,6 +1258,7 @@ function updateLiveStatusBar() {
       </div>
     `;
   } else if (isBreak && nextLessons.length > 0 && activeBell) {
+    bar.dataset.statusKey = "";
     bar.classList.remove("hidden");
     const mins = Math.floor(secondsRemaining / 60);
     const secs = secondsRemaining % 60;
@@ -1279,11 +1287,72 @@ function updateLiveStatusBar() {
         <div class="text-xs text-slate-600 dark:text-slate-300">Скоро <span class="font-bold text-slate-900 dark:text-white">${activeBell.label}:</span> ${nextTitle}</div>
       </div>
     `;
+  } else if (lastTodayBell && currentMinutes >= lastTodayBell.end) {
+    // Все пары на сегодня закончились — показываем экран «На этом всё» с анимацией!
+    const doneKey = `done_${prefix}_${lastTodayBell.end}`;
+    bar.classList.remove("hidden");
+
+    // Не перерисовываем каждую секунду, чтобы анимация галочки и конфетти не дёргалась
+    if (bar.dataset.statusKey !== doneKey) {
+      bar.dataset.statusKey = doneKey;
+      bar.innerHTML = `
+        <div onclick="triggerDoneConfetti()" class="done-card-enter flex items-center justify-between gap-3 cursor-pointer select-none relative">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div id="done-badge-anchor" class="relative w-11 h-11 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center flex-shrink-0">
+              <svg viewBox="0 0 48 48" class="w-7 h-7" fill="none">
+                <circle cx="24" cy="24" r="20" stroke="#30d158" stroke-width="3" stroke-linecap="round" class="done-ring" />
+                <path d="M15 24.5L21.5 31L33.5 18" stroke="#30d158" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="done-check" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-base font-bold text-slate-900 dark:text-white tracking-tight">На этом всё 🎉</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                Пары закончились в <span class="font-mono-val font-semibold text-slate-700 dark:text-slate-300">${lastTodayBell.endStr}</span> · можно отдыхать
+              </div>
+            </div>
+          </div>
+          <span class="font-mono-val text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex-shrink-0">
+            Свободен
+          </span>
+        </div>
+      `;
+      setTimeout(() => triggerDoneConfetti(), 380);
+    }
   } else {
+    bar.dataset.statusKey = "";
     bar.classList.add("hidden");
   }
 
   if (window.lucide) lucide.createIcons();
+}
+
+// Салют из мини-конфетти вокруг галочки «На этом всё»
+function triggerDoneConfetti() {
+  const anchor = document.getElementById("done-badge-anchor");
+  if (!anchor) return;
+
+  const colors = ["#30d158", "#0a84ff", "#ff9f0a", "#ff2a2a", "#64d2ff", "#ffffff"];
+  const count = 14;
+
+  for (let i = 0; i < count; i++) {
+    const spark = document.createElement("span");
+    spark.className = "done-spark";
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+    const dist = 26 + Math.random() * 28;
+    const tx = Math.cos(angle) * dist;
+    const ty = Math.sin(angle) * dist;
+    const rot = Math.round((Math.random() - 0.5) * 320);
+
+    spark.style.left = "50%";
+    spark.style.top = "50%";
+    spark.style.backgroundColor = colors[i % colors.length];
+    spark.style.setProperty("--tx", `${tx.toFixed(1)}px`);
+    spark.style.setProperty("--ty", `${ty.toFixed(1)}px`);
+    spark.style.setProperty("--rot", `${rot}deg`);
+
+    anchor.appendChild(spark);
+    setTimeout(() => spark.remove(), 900);
+  }
 }
 
 // ─────────────────────────────────────────────

@@ -418,3 +418,51 @@ body {
 .apple-card:active {
   transform: scale(0.985);
 }
+
+/* ═══════════════════════════════════════
+   7. ЭКРАН «НА ЭТОМ ВСЁ» (ПАРЫ ЗАКОНЧИЛИСЬ)
+═══════════════════════════════════════ */
+.done-card-enter {
+  animation: cardReveal 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.done-ring {
+  stroke-dasharray: 126;
+  stroke-dashoffset: 126;
+  animation: drawStroke 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+.done-check {
+  stroke-dasharray: 42;
+  stroke-dashoffset: 42;
+  animation: drawStroke 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.42s forwards;
+}
+
+@keyframes drawStroke {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.done-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: sparkBurst 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes sparkBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.6) rotate(0deg);
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(1.1) rotate(var(--rot));
+  }
+}
