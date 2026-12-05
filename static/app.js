@@ -162,10 +162,10 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v21) + автообновление при возврате и смене недели
+// PWA Service Worker (v22) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=21").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=22").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
@@ -1411,20 +1411,67 @@ function triggerDoneConfetti() {
 }
 
 // ─────────────────────────────────────────────
-// 9. Тема оформления (Светлая / Тёмная)
+// 9. Тема оформления (Светлая / Тёмная) + круговая волна как в Telegram
 // ─────────────────────────────────────────────
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("theme", theme);
+  updateThemeIcon(theme);
+
+  // Обновляем цвет системной статус-панели телефона
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", theme === "dark" ? "#0a0a0a" : "#f2f2f7");
+  }
+}
+
 function initTheme() {
   const saved = localStorage.getItem("theme") || "dark";
-  document.documentElement.setAttribute("data-theme", saved);
-  updateThemeIcon(saved);
+  applyTheme(saved);
 }
 
 function toggleTheme() {
   const current = document.documentElement.getAttribute("data-theme");
   const next = current === "dark" ? "light" : "dark";
-  document.documentElement.setAttribute("data-theme", next);
-  localStorage.setItem("theme", next);
-  updateThemeIcon(next);
+  const btn = document.getElementById("theme-toggle");
+
+  // Если браузер поддерживает View Transitions API — делаем круговую волну прямо из кнопки!
+  if (document.startViewTransition && btn) {
+    const rect = btn.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const maxRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = document.startViewTransition(() => {
+      applyTheme(next);
+    });
+
+    transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${maxRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 480,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        }
+      );
+    }).catch(() => {});
+  } else {
+    // Плавный CSS-переход для старых браузеров
+    document.documentElement.classList.add("theme-transitioning");
+    applyTheme(next);
+    setTimeout(() => {
+      document.documentElement.classList.remove("theme-transitioning");
+    }, 380);
+  }
 }
 
 function updateThemeIcon(theme) {
@@ -1432,6 +1479,11 @@ function updateThemeIcon(theme) {
   if (icon) {
     icon.setAttribute("data-lucide", theme === "dark" ? "sun" : "moon");
     if (window.lucide) lucide.createIcons();
+    const freshIcon = document.getElementById("theme-icon");
+    if (freshIcon) {
+      freshIcon.classList.add("theme-icon-spin");
+      setTimeout(() => freshIcon.classList.remove("theme-icon-spin"), 420);
+    }
   }
 }
 

@@ -474,3 +474,41 @@ body {
     transform: translate(var(--tx), var(--ty)) scale(1.1) rotate(var(--rot));
   }
 }
+
+/* ═══════════════════════════════════════
+   8. ПЛАВНАЯ АНИМАЦИЯ СМЕНЫ ТЕМЫ (КАК В TELEGRAM)
+═══════════════════════════════════════ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+/* Fallback для старых браузеров без View Transitions API */
+.theme-transitioning,
+.theme-transitioning * {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease !important;
+}
+
+.theme-icon-spin {
+  animation: themeIconSpin 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes themeIconSpin {
+  0% {
+    transform: rotate(-90deg) scale(0.7);
+    opacity: 0.4;
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
