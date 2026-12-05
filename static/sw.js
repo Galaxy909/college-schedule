@@ -5,13 +5,13 @@
  * чтобы расписание никогда не залипало на старой неделе!
  */
 
-const CACHE_NAME = "schedule-v20";
+const CACHE_NAME = "schedule-v21";
 const STATIC_ASSETS = [
   "/",
   "/static/index.html",
-  "/static/style.css?v=20",
-  "/static/app.js?v=20",
-  "/static/manifest.json?v=20",
+  "/static/style.css?v=21",
+  "/static/app.js?v=21",
+  "/static/manifest.json?v=21",
   "/static/icon-192.png?v=13",
   "/static/icon-512.png?v=13",
 ];

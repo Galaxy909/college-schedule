@@ -162,10 +162,10 @@ function getSubjectColor(subject) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-// PWA Service Worker (v20) + автообновление при возврате и смене недели
+// PWA Service Worker (v21) + автообновление при возврате и смене недели
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/static/sw.js?v=20").then((reg) => {
+  navigator.serviceWorker.register("/static/sw.js?v=21").then((reg) => {
     swRegistration = reg;
     reg.update();
   }).catch(console.error);
@@ -937,8 +937,6 @@ function renderDaysRibbon() {
 // 7. Карточки пар (с направленной анимацией переключения дней)
 // ─────────────────────────────────────────────
 function renderDaySchedule(direction = null) {
-  updateLiveStatusBar();
-
   const container = document.getElementById("day-schedule-content");
   container.innerHTML = "";
 
@@ -1190,11 +1188,11 @@ function togglePastLessons(pairsCount) {
 // 8. visionOS Hero Виджет (Живой таймер текущей пары)
 // ─────────────────────────────────────────────
 function startLiveTimer() {
-  updateLiveStatusBar();
-  setInterval(updateLiveStatusBar, 1000);
+  updateLiveStatusBar(false);
+  setInterval(() => updateLiveStatusBar(true), 1000);
 }
 
-function updateLiveStatusBar() {
+function updateLiveStatusBar(fromTimer = false) {
   const bar = document.getElementById("live-status-bar");
   if (!bar) return;
 
@@ -1367,11 +1365,13 @@ function updateLiveStatusBar() {
     bar.dataset.statusKey = "";
     bar.classList.add("hidden");
 
-    // Если пользователь прямо сейчас смотрит сегодняшний день и последняя пара только что закончилась —
+    // Только по тику таймера (не внутри renderDaySchedule!), если последняя пара только что закончилась —
     // перерисовываем день, чтобы по центру появился экран «На этом всё 🎉»
-    const activeDay = state.currentSchedule.days[state.selectedDayIndex];
-    if (activeDay && activeDay.day_info && activeDay.day_info.includes(prefix) && !document.getElementById("day-done-footer")) {
-      renderDaySchedule();
+    if (fromTimer) {
+      const activeDay = state.currentSchedule.days[state.selectedDayIndex];
+      if (activeDay && activeDay.day_info && activeDay.day_info.includes(prefix) && !document.getElementById("day-done-footer")) {
+        renderDaySchedule();
+      }
     }
   } else {
     bar.dataset.statusKey = "";
